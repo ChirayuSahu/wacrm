@@ -102,7 +102,6 @@ export async function POST(request: Request) {
     }
 
     const tokenUrl = new URL(META_TOKEN_URL);
-    tokenUrl.searchParams.set('grant_type', 'fb_exchange_token');
     tokenUrl.searchParams.set('client_id', appId);
     tokenUrl.searchParams.set('client_secret', appSecret);
     tokenUrl.searchParams.set('fb_exchange_token', code);
@@ -131,7 +130,8 @@ export async function POST(request: Request) {
 
     const accessToken = tokenData.access_token;
 
-    const debugUrl = `https://graph.facebook.com/${META_API_VERSION}/debug_token?input_token=${accessToken}&access_token=${accessToken}`;
+    const appAccessToken = `${appId}|${appSecret}`;
+    const debugUrl = `https://graph.facebook.com/${META_API_VERSION}/debug_token?input_token=${accessToken}&access_token=${appAccessToken}`;
     const debugResponse = await fetch(debugUrl);
     const debugData = await debugResponse.json() as { data?: { result?: { token_info?: { business_id?: string; waba_id?: string; phone_number_id?: string } } } };
 
