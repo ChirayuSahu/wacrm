@@ -13,6 +13,7 @@ import {
   Zap,
   AlertTriangle,
   RotateCcw,
+  MessageSquare,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
@@ -29,6 +30,12 @@ import {
   AccordionContent,
 } from '@/components/ui/accordion';
 import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
+import {
+  loadFacebookSDK,
+  initFacebookSDK,
+  launchEmbeddedSignup,
+  exchangeCodeForToken,
+} from '@/lib/whatsapp/embedded-signup';
 
 const MASKED_TOKEN = '••••••••••••••••';
 
@@ -79,6 +86,8 @@ export function WhatsAppConfig() {
   };
   const [registrationProbe, setRegistrationProbe] =
     useState<RegistrationProbe | null>(null);
+
+  const [embeddedSignupLoading, setEmbeddedSignupLoading] = useState(false);
 
   const webhookUrl =
     typeof window !== 'undefined'
@@ -155,6 +164,51 @@ export function WhatsAppConfig() {
       setLoading(false);
     }
   }, [supabase]);
+
+  const handleLaunchEmbeddedSignup = useCallback(async () => {
+    try {
+      setEmbeddedSignupLoading(true);
+      await loadFacebookSDK();
+      const appId = process.env.NEXT_PUBLIC_FACEBOOK_APP_ID;
+      if (!appId) {
+        toast.error('Facebook App ID not configured');
+        return;
+      }
+      initFacebookSDK(appId);
+
+      const configId = process.env.NEXT_PUBLIC_EMBEDDED_SIGNUP_CONFIG_ID || '2321589841999580';
+
+      const code = await launchEmbeddedSignup({
+        configId,
+        onError: (error) => {
+          console.error('Embedded signup error:', error);
+          toast.error(error.message || 'Embedded signup failed');
+        },
+      });
+
+      const data = await exchangeCodeForToken(code);
+
+      if (!data.success) {
+        toast.error(data.error || 'Failed to connect WhatsApp account');
+        return;
+      }
+
+      toast.success(
+        data.phone_info?.verified_name
+          ? `Connected — ${data.phone_info.verified_name}`
+          : 'WhatsApp Business account connected successfully'
+      );
+
+      if (accountId) await fetchConfig(accountId);
+    } catch (error) {
+      console.error('Embedded signup error:', error);
+      if (error instanceof Error && error.message !== 'popup_closed') {
+        toast.error(error.message || 'Failed to launch embedded signup');
+      }
+    } finally {
+      setEmbeddedSignupLoading(false);
+    }
+  }, [accountId, fetchConfig]);
 
   useEffect(() => {
     // Need both the auth session (`!authLoading`) AND the profile
@@ -546,6 +600,41 @@ export function WhatsAppConfig() {
             )}
           </Alert>
         )}
+
+        {/* Embedded Signup - Connect with Meta */}
+        <Card className="border-dashed border-2">
+            <CardHeader>
+              <CardTitle className="text-foreground flex items-center gap-2">
+                <MessageSquare className="size-5" />
+                Connect with Meta
+              </CardTitle>
+              <CardDescription className="text-muted-foreground">
+                Use Meta&apos;s embedded signup to connect your WhatsApp Business account. This is the recommended way to connect if you haven&apos;t already set up credentials manually.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button
+                onClick={handleLaunchEmbeddedSignup}
+                disabled={embeddedSignupLoading || authLoading}
+                className="bg-primary hover:bg-primary/90 text-primary-foreground"
+              >
+                {embeddedSignupLoading ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
+                    Connecting...
+                  </>
+                ) : (
+                  <>
+                    <MessageSquare className="size-4" />
+                    Connect with Meta
+                  </>
+                )}
+              </Button>
+              <p className="text-xs text-muted-foreground mt-3">
+                You&apos;ll be redirected to Meta to authorize access to your WhatsApp Business account.
+              </p>
+            </CardContent>
+          </Card>
 
         {/* API Credentials */}
         <Card>
